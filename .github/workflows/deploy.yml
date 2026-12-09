@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  actions: write
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -16,6 +16,9 @@ permissions:
 concurrency:
   group: pages
   cancel-in-progress: true
+
+env:
+  PAGES_ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   deploy:
@@ -50,23 +53,39 @@ jobs:
 
       - uses: actions/configure-pages@v5
 
-      - name: Remover artefatos antigos do GitHub Pages
+      - id: upload
+        uses: actions/upload-pages-artifact@v3
+        with:
+          name: ${{ env.PAGES_ARTIFACT_NAME }}
+          path: _site
+
+      - name: Aguardar disponibilidade do artefato
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
         run: |
-          artifact_ids=$(gh api \
-            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
-            --paginate \
-            --jq '.artifacts[] | select(.name == "github-pages") | .id')
+          if [ -z "$EXPECTED_ARTIFACT_ID" ]; then
+            echo "::error::The upload did not return an artifact ID."
+            exit 1
+          fi
 
-          for artifact_id in $artifact_ids; do
-            echo "Removing stale github-pages artifact $artifact_id"
-            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/$artifact_id"
+          for attempt in {1..12}; do
+            artifact_id=$(gh api \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=${PAGES_ARTIFACT_NAME}" \
+              --paginate \
+              --jq '.artifacts[] | select(.expired == false) | .id')
+            if [ "$artifact_id" = "$EXPECTED_ARTIFACT_ID" ]; then
+              echo "Artifact $artifact_id is available for deployment."
+              exit 0
+            fi
+            echo "Waiting for artifact $EXPECTED_ARTIFACT_ID (attempt $attempt/12)."
+            sleep 5
           done
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
+          echo "::error::Artifact $EXPECTED_ARTIFACT_ID is not discoverable as $PAGES_ARTIFACT_NAME."
+          exit 1
 
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: ${{ env.PAGES_ARTIFACT_NAME }}

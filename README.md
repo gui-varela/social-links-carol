@@ -87,6 +87,8 @@ O domínio já aponta para o GitHub Pages; **não é preciso mexer no DNS**. O r
 
 Reverter: no GitHub, reverta o commit de merge (*Revert*) em `main`; o workflow publica a versão anterior.
 
+O workflow gera um artefato com nome exclusivo por execução e tentativa e confirma a disponibilidade do artefato enviado antes de publicar. Se essa espera falhar, confira o serviço de artefatos do GitHub Actions e execute novamente o workflow.
+
 Alternativas gratuitas, caso prefira (não são necessárias): Cloudflare Pages ou Netlify — apontam para o mesmo repositório, sem build.
 
 ## Desenvolvimento (opcional)
